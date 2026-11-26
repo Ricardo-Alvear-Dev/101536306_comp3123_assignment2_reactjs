@@ -17,8 +17,12 @@ import { saveImage } from "./utils/saveImage";
 
 const limiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 5,
-  message: "Too many requests received",
+  limit: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many requests received",
+  },
 });
 
 const app = express();

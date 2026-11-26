@@ -1,48 +1,53 @@
 import { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
-import path from "node:path";
-import { writeData } from "../../logging/logging.function";
+import { ZodError } from "zod";
 import {
   postLoginUserService,
   postSignUpUserService,
 } from "../../services/user/user.services";
 
-const currentFilePath = __filename;
+const handleError = (error: unknown, res: Response) => {
+  if (error instanceof ZodError) {
+    return res.status(StatusCodes.BAD_REQUEST).json({
+      message: error.issues.map((issue) => issue.message).join(", "),
+    });
+  }
+
+  if (error instanceof Error) {
+    if ("code" in error && error.code === 11000) {
+      return res.status(StatusCodes.CONFLICT).json({
+        message: "Email already taken",
+      });
+    }
+
+    if ("status" in error && typeof error.status === "number") {
+      return res.status(error.status).json({
+        message: error.message,
+      });
+    }
+  }
+
+  return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+    message: "Internal server error",
+  });
+};
 
 export const postSignUpUserController = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
-    const result = await postSignUpUserService({ email, password });
-    return res.status(StatusCodes.CREATED).json({ jwtToken: result });
+    const result = await postSignUpUserService(req.body);
+
+    return res.status(StatusCodes.CREATED).json(result);
   } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
-    );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+    return handleError(error, res);
   }
 };
 
 export const postLoginUserController = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
-    await postLoginUserService({ email, password });
-    return res.status(StatusCodes.OK).json("Logged in!");
+    const result = await postLoginUserService(req.body);
+
+    return res.status(StatusCodes.OK).json(result);
   } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
-    );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+    return handleError(error, res);
   }
 };

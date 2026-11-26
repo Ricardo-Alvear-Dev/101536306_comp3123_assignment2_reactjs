@@ -1,73 +1,93 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import zod from "zod";
+import { z } from "zod";
 import userModel from "../../models/user/user.model";
 
-const userInputValidation = zod.object({
-  email: zod.email().min(3).trim().toLowerCase(),
-  password: zod.string().min(3).trim().toLowerCase(),
+const userInputValidation = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  password: z.string().min(8).max(72),
 });
 
-export const postSignUpUserService = async ({
-  email,
-  password,
-}: {
+const createError = (message: string, status: number) => {
+  return Object.assign(new Error(message), { status });
+};
+
+const generateToken = (userId: string) => {
+  const secret = process.env.JWT;
+
+  if (!secret) {
+    throw new Error("JWT secret is not configured");
+  }
+
+  return jwt.sign(
+    { userId },
+    secret,
+    { expiresIn: "1d" },
+  );
+};
+
+export const postSignUpUserService = async (input: {
   email: string;
   password: string;
 }) => {
-  if (!email || !password) throw new Error("Missing email or password");
+  const { email, password } = userInputValidation.parse(input);
 
-  email = email.toLowerCase().trim();
-  password = password.toLowerCase().trim();
+  if (Buffer.byteLength(password, "utf8") > 72) {
+    throw createError("Password is too long", 400);
+  }
 
-  const validInput = userInputValidation.parse({ email, password });
+  const existingUser = await userModel.findOne({ email });
+
+  if (existingUser) {
+    throw createError("Email already taken", 409);
+  }
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  if (!hashedPassword) throw new Error("Failed to hash password");
+  const user = await userModel.create({
+    email,
+    hashedPassword,
+  });
 
-  if (!validInput) throw new Error("Invalid email or password");
-
-  const findEmail = await userModel.findOne({ email });
-
-  if (findEmail?.email) throw new Error("Email already taken");
-
-  const jwtToken = jwt.sign(
-    { email, hashedPassword },
-    process.env.JWT as string,
-    {
-      expiresIn: "1d",
+  return {
+    token: generateToken(user._id.toString()),
+    user: {
+      id: user._id.toString(),
+      email: user.email,
     },
-  );
-
-  await userModel.create({ email, hashedPassword });
-
-  return jwtToken;
+  };
 };
 
-export const postLoginUserService = async ({
-  email,
-  password,
-}: {
+export const postLoginUserService = async (input: {
   email: string;
   password: string;
 }) => {
-  if (!email || !password) throw new Error("Missing email or password");
+  const { email, password } = userInputValidation.parse(input);
 
-  email = email.toLowerCase().trim();
-  password = password.toLowerCase().trim();
-
-  const validInput = userInputValidation.parse({ email, password });
-
-  if (!validInput) throw new Error("Invalid email or password");
+  if (Buffer.byteLength(password, "utf8") > 72) {
+    throw createError("Password is too long", 400);
+  }
 
   const user = await userModel.findOne({ email });
 
-  if (!user?.email) throw new Error("Cannot find user");
+  if (!user) {
+    throw createError("Invalid email or password", 401);
+  }
 
-  const comparePassword = await bcrypt.compare(password, user.hashedPassword);
+  const validPassword = await bcrypt.compare(
+    password,
+    user.hashedPassword,
+  );
 
-  if (!comparePassword) throw new Error("Failed to verify password");
+  if (!validPassword) {
+    throw createError("Invalid email or password", 401);
+  }
 
-  return user;
+  return {
+    token: generateToken(user._id.toString()),
+    user: {
+      id: user._id.toString(),
+      email: user.email,
+    },
+  };
 };
