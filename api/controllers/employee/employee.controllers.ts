@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
-import path from "node:path";
-import { writeData } from "../../logging/logging.function";
+import { ZodError } from "zod";
 import {
   deleteEmployeesIdService,
   getAllEmployeesService,
@@ -11,175 +10,146 @@ import {
   putEmployeesIdService,
 } from "../../services/employee/employee.services";
 
-const currentFilePath = __filename;
+const handleError = (error: unknown, res: Response) => {
+  if (error instanceof ZodError) {
+    return res.status(StatusCodes.BAD_REQUEST).json({
+      message: error.issues.map((issue) => issue.message).join(", "),
+    });
+  }
 
+  if (error instanceof Error) {
+    if ("code" in error && error.code === 11000) {
+      return res.status(StatusCodes.CONFLICT).json({
+        message: "Employee email already exists",
+      });
+    }
+
+    if ("status" in error && typeof error.status === "number") {
+      return res.status(error.status).json({
+        message: error.message,
+      });
+    }
+  }
+
+  return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+    message: "Internal server error",
+  });
+};
+
+const getUserId = (req: Request): string => {
+  if (!req.userId) {
+    throw Object.assign(new Error("Authentication required"), { status: 401 });
+  }
+
+  return req.userId;
+};
+
+// GET ALL EMPLOYEES
 export const getAllEmployeeController = async (req: Request, res: Response) => {
   try {
-    const employeeData = await getAllEmployeesService();
-    return res.status(StatusCodes.OK).json(employeeData);
+    const employees = await getAllEmployeesService(getUserId(req));
+
+    return res.status(StatusCodes.OK).json(employees);
   } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
-    );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+    return handleError(error, res);
   }
 };
 
+// CREATE EMPLOYEE
 export const postAllEmployeesController = async (
   req: Request,
   res: Response,
 ) => {
   try {
-    const {
-      first_name,
-      last_name,
-      email,
-      position,
-      salary,
-      date_of_joining,
-      department,
-      user,
-    } = req.body;
-
-    await postAllEmployeesService({
-      first_name,
-      last_name,
-      email,
-      position,
-      salary,
-      date_of_joining,
-      department,
-      user,
-    });
-
-    return res.status(StatusCodes.CREATED).json();
-  } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
+    const employee = await postAllEmployeesService(
+      req.body,
+      getUserId(req),
+      req.file,
     );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+
+    return res.status(StatusCodes.CREATED).json(employee);
+  } catch (error) {
+    return handleError(error, res);
   }
 };
 
+// GET EMPLOYEE BY ID
 export const getEmployeesIdController = async (req: Request, res: Response) => {
   try {
     const eid = req.params.eid as string;
-    const getSpecificEmployee = await getEmployeesIdService(eid);
-    return res.status(StatusCodes.OK).json(getSpecificEmployee);
+
+    const employee = await getEmployeesIdService(eid, getUserId(req));
+
+    return res.status(StatusCodes.OK).json(employee);
   } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
-    );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+    return handleError(error, res);
   }
 };
 
+// UPDATE EMPLOYEE
 export const putEmployeesIdController = async (req: Request, res: Response) => {
   try {
     const eid = req.params.eid as string;
-    const {
-      first_name,
-      last_name,
-      email,
-      position,
-      salary,
-      date_of_joining,
-      department,
-      user,
-    } = req.body;
 
-    const updatedEmployee = await putEmployeesIdService({
+    const employee = await putEmployeesIdService(
       eid,
-      first_name,
-      last_name,
-      email,
-      position,
-      salary,
-      date_of_joining,
-      department,
-      user,
-    });
-
-    return res.status(StatusCodes.OK).json(updatedEmployee);
-  } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
+      req.body,
+      getUserId(req),
+      req.file,
     );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+
+    return res.status(StatusCodes.OK).json(employee);
+  } catch (error) {
+    return handleError(error, res);
   }
 };
-
+// DELETE EMPLOYEE
 export const deleteEmployeesIdController = async (
   req: Request,
   res: Response,
 ) => {
   try {
-    const eid = req.query.eid as string;
-    await deleteEmployeesIdService(eid);
-    return res.status(StatusCodes.NO_CONTENT).json();
-  } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
+    const eid = req.query.eid;
+
+    if (typeof eid !== "string") {
+      return res.status(StatusCodes.BAD_REQUEST).json({
+        message: "Employee ID is required",
+      });
     }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
-    );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+
+    await deleteEmployeesIdService(eid, getUserId(req));
+
+    return res.status(StatusCodes.NO_CONTENT).send();
+  } catch (error) {
+    return handleError(error, res);
   }
 };
 
+// SEARCH EMPLOYEES
 export const getEmployeeSearchController = async (
   req: Request,
   res: Response,
 ) => {
-  const { department, position } = req.query;
-  const departmentValue =
-    typeof department === "string" ? department : undefined;
-  const positionValue = typeof position === "string" ? position : undefined;
-
   try {
-    const searchResults = await getEmployeeSearchService(
-      departmentValue ?? "",
-      positionValue ?? "",
-    );
-    return res.status(StatusCodes.OK).json(searchResults);
-  } catch (error) {
-    let errorMessage = "Internal Server Error";
-    if (error instanceof Error) {
-      errorMessage = error.message;
+    const { department, position } = req.query;
+
+    if (
+      (department !== undefined && typeof department !== "string") ||
+      (position !== undefined && typeof position !== "string")
+    ) {
+      return res.status(StatusCodes.BAD_REQUEST).json({
+        message: "Invalid search parameters",
+      });
     }
-    writeData(
-      `Error: ${errorMessage}. This error occurred on file: ${path.basename(currentFilePath)}`,
+
+    const employees = await getEmployeeSearchService(
+      department,
+      position,
+      getUserId(req),
     );
-    return res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({ message: errorMessage });
+
+    return res.status(StatusCodes.OK).json(employees);
+  } catch (error) {
+    return handleError(error, res);
   }
 };

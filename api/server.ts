@@ -13,6 +13,7 @@ import Image from "./models/image.mode";
 import employeeRouter from "./routes/employee/employee.routes";
 import healthRouter from "./routes/health/health.routes";
 import userRouter from "./routes/user/user.routes";
+import { JWTTokenVerification } from "./utils/JWTTokenVerification";
 import { saveImage } from "./utils/saveImage";
 
 const limiter = rateLimit({
@@ -49,47 +50,56 @@ app.use(
     dotfiles: "deny",
     index: false,
     fallthrough: false,
+
     setHeaders: (res) => {
       res.setHeader("X-Content-Type-Options", "nosniff");
+
       res.setHeader("Content-Disposition", "inline");
+
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     },
   }),
 );
 
-app.post("/api/v1/upload", upload.single("image"), async (req, res, next) => {
-  let savedFilename: string | undefined;
+app.post(
+  "/api/v1/upload",
+  JWTTokenVerification,
+  upload.single("image"),
+  async (req, res, next) => {
+    let savedFilename: string | undefined;
 
-  try {
-    if (!req.file) {
-      return res.status(400).json({
-        message: "No image uploaded",
-      });
-    }
-
-    const image = await saveImage(req.file);
-    savedFilename = image.filename;
-
-    const savedImage = await Image.create({
-      filename: image.filename,
-      imageUrl: image.imageUrl,
-    });
-
-    return res.status(201).json({
-      message: "Image uploaded successfully",
-      image: savedImage,
-    });
-  } catch (error) {
-    if (savedFilename) {
-      try {
-        await unlink(path.resolve(process.cwd(), "uploads", savedFilename));
-      } catch (cleanupError) {
-        console.error("Failed to clean up image:", cleanupError);
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          message: "No image uploaded",
+        });
       }
-    }
 
-    next(error);
-  }
-});
+      const image = await saveImage(req.file);
+      savedFilename = image.filename;
+
+      const savedImage = await Image.create({
+        filename: image.filename,
+        imageUrl: image.imageUrl,
+      });
+
+      return res.status(201).json({
+        message: "Image uploaded successfully",
+        image: savedImage,
+      });
+    } catch (error) {
+      if (savedFilename) {
+        try {
+          await unlink(path.resolve(process.cwd(), "uploads", savedFilename));
+        } catch (cleanupError) {
+          console.error("Failed to clean up image:", cleanupError);
+        }
+      }
+
+      next(error);
+    }
+  },
+);
 
 app.use(
   (

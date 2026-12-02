@@ -7,13 +7,17 @@ import {
   postAllEmployeesController,
   putEmployeesIdController,
 } from "../../controllers/employee/employee.controllers";
+import { JWTTokenVerification } from "../../utils/JWTTokenVerification";
+import upload from "../../middlewares/imageUpload";
 
 const employeeRouter = express.Router();
+
+employeeRouter.use(JWTTokenVerification);
 
 employeeRouter
   .route("/employees")
   .get(getAllEmployeeController)
-  .post(postAllEmployeesController)
+  .post(upload.single("image"), postAllEmployeesController)
   .delete(deleteEmployeesIdController);
 
 employeeRouter.route("/employees/search").get(getEmployeeSearchController);
@@ -21,6 +25,6 @@ employeeRouter.route("/employees/search").get(getEmployeeSearchController);
 employeeRouter
   .route("/employees/:eid")
   .get(getEmployeesIdController)
-  .patch(putEmployeesIdController);
+  .patch(upload.single("image"), putEmployeesIdController);
 
 export default employeeRouter;

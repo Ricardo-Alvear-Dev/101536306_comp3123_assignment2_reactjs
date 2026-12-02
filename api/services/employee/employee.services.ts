@@ -1,158 +1,192 @@
-import zod, { z } from "zod";
+import mongoose from "mongoose";
+import { z } from "zod";
+import { saveImage } from "../../utils/saveImage";
+import { deleteImage } from "../../utils/deleteImage";
 import employeeModel from "../../models/employee/employee.model";
 
-const employeeInputValidation = zod.object({
-  first_name: zod.string().trim(),
-  last_name: zod.string().trim(),
-  email: zod.string().email().trim(),
-  position: zod.string().trim(),
-  salary: zod.number().nonnegative(),
-  date_of_joining: zod.coerce.date(),
-  department: zod.string().trim(),
-  user: zod.string().trim(),
+const employeeInputValidation = z.object({
+  first_name: z.string().trim().min(1),
+  last_name: z.string().trim().min(1),
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  position: z.string().trim().min(1),
+  salary: z
+    .union([z.number(), z.string().trim().min(1)])
+    .pipe(z.coerce.number().finite().nonnegative()),
+  date_of_joining: z.coerce.date(),
+  department: z.string().trim().min(1),
 });
-
-const searchQueryValidation = zod.object({
-  department: z.string().trim().toLowerCase(),
-  position: z.string().trim().toLowerCase(),
-});
-
-export const getAllEmployeesService = async () => {
-  return await employeeModel.find();
-};
-
-export const postAllEmployeesService = async ({
-  first_name,
-  last_name,
-  email,
-  position,
-  salary,
-  date_of_joining,
-  department,
-  user,
-}: {
-  first_name: string;
-  last_name: string;
-  email: string;
-  position: string;
-  salary: number;
-  date_of_joining: Date;
-  department: string;
-  user: string;
-}) => {
-  if (
-    !first_name ||
-    !last_name ||
-    !email ||
-    !position ||
-    !salary ||
-    !date_of_joining ||
-    !department ||
-    !user
-  )
-    throw new Error("Invalid format");
-
-  const validInput = employeeInputValidation.parse({
-    first_name,
-    last_name,
-    email,
-    position,
-    salary,
-    date_of_joining,
-    department,
-    user,
-  });
-
-  if (!validInput) throw new Error("Zod failure: Invalid employee data");
-
-  return await employeeModel.create({
-    first_name,
-    last_name,
-    email,
-    position,
-    salary,
-    date_of_joining,
-    department,
-    user,
-  });
-};
-
-export const getEmployeesIdService = async (eid: string) => {
-  if (!eid) throw new Error("Invalid id");
-  return await employeeModel.findById(eid);
-};
 
 const employeeUpdateInputValidation = employeeInputValidation.partial();
 
-export const putEmployeesIdService = async ({
-  eid,
-  first_name,
-  last_name,
-  email,
-  position,
-  salary,
-  date_of_joining,
-  department,
-  user,
-}: {
-  eid?: string;
-  first_name?: string;
-  last_name?: string;
-  email?: string;
-  position?: string;
-  salary?: number;
-  date_of_joining?: Date;
-  department?: string;
-  user?: string;
-}) => {
-  if (!eid) throw new Error("Invalid id");
+const searchQueryValidation = z.object({
+  department: z.string().trim().max(100).optional(),
+  position: z.string().trim().max(100).optional(),
+});
 
-  const cleanId = eid.startsWith(":") ? eid.slice(1) : eid;
+const createError = (message: string, status: number) => {
+  return Object.assign(new Error(message), { status });
+};
 
-  const validInput = employeeUpdateInputValidation.parse({
-    first_name,
-    last_name,
-    email,
-    position,
-    salary,
-    date_of_joining,
-    department,
-    user,
+const validateId = (eid: string) => {
+  if (!mongoose.isValidObjectId(eid)) {
+    throw createError("Invalid employee ID", 400);
+  }
+};
+
+// GET ALL EMPLOYEES
+export const getAllEmployeesService = async (userId: string) => {
+  return await employeeModel.find({ user: userId }).sort({ createdAt: -1 });
+};
+
+// CREATE EMPLOYEE
+export const postAllEmployeesService = async (
+  input: unknown,
+  userId: string,
+  file?: Express.Multer.File,
+) => {
+  const validInput = employeeInputValidation.parse(input);
+
+  let imageUrl: string | undefined;
+
+  try {
+    if (file) {
+      const savedImage = await saveImage(file);
+      imageUrl = savedImage.imageUrl;
+    }
+
+    return await employeeModel.create({
+      ...validInput,
+      user: userId,
+      profile_picture: imageUrl,
+    });
+  } catch (error) {
+    await deleteImage(imageUrl);
+    throw error;
+  }
+};
+
+// GET EMPLOYEE BY ID
+export const getEmployeesIdService = async (eid: string, userId: string) => {
+  validateId(eid);
+
+  const employee = await employeeModel.findOne({
+    _id: eid,
+    user: userId,
   });
 
-  if (!validInput) throw new Error("Zod failure: Invalid employee data");
+  if (!employee) {
+    throw createError("Employee not found", 404);
+  }
 
-  // Filter out any fields that came back as undefined so they don't overwrite MongoDB
-  const filteredInput = Object.fromEntries(
-    Object.entries(validInput).filter(([_, v]) => v !== undefined),
-  );
-
-  return await employeeModel.findByIdAndUpdate(
-    cleanId,
-    { $set: filteredInput },
-    { new: true, runValidators: true },
-  );
+  return employee;
 };
 
-export const deleteEmployeesIdService = async (eid: string) => {
-  if (!eid) throw new Error("Invalid id");
-  return await employeeModel.findByIdAndDelete(eid);
-};
-
-export const getEmployeeSearchService = async (
-  department: string,
-  position: string,
+// UPDATE EMPLOYEE
+export const putEmployeesIdService = async (
+  eid: string,
+  input: unknown,
+  userId: string,
+  file?: Express.Multer.File,
 ) => {
-  ((department = department.toLowerCase().trim()),
-    (position = position.toLowerCase().trim()));
-  const valid = searchQueryValidation.parse({ department, position });
+  validateId(eid);
 
-  if (
-    !valid ||
-    !department.match(/^[a-zA-Z]+$/) ||
-    !position.match(/^[a-zA-Z]+$/)
-  )
-    throw new Error("Query parameters failed validation");
+  const validInput = employeeUpdateInputValidation.parse(input);
 
-  return await employeeModel.find({ department, position });
+  if (Object.keys(validInput).length === 0 && !file) {
+    throw createError("No fields provided to update", 400);
+  }
+
+  const existingEmployee = await getEmployeesIdService(eid, userId);
+
+  let newImageUrl: string | undefined;
+
+  try {
+    if (file) {
+      const savedImage = await saveImage(file);
+      newImageUrl = savedImage.imageUrl;
+    }
+
+    const updatedEmployee = await employeeModel.findOneAndUpdate(
+      {
+        _id: eid,
+        user: userId,
+      },
+      {
+        $set: {
+          ...validInput,
+          ...(newImageUrl ? { profile_picture: newImageUrl } : {}),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!updatedEmployee) {
+      throw createError("Employee not found", 404);
+    }
+
+    if (newImageUrl) {
+      await deleteImage(existingEmployee.profile_picture ?? undefined);
+    }
+
+    return updatedEmployee;
+  } catch (error) {
+    await deleteImage(newImageUrl);
+    throw error;
+  }
+};
+
+// DELETE EMPLOYEE
+export const deleteEmployeesIdService = async (eid: string, userId: string) => {
+  validateId(eid);
+
+  const employee = await employeeModel.findOneAndDelete({
+    _id: eid,
+    user: userId,
+  });
+
+  if (!employee) {
+    throw createError("Employee not found", 404);
+  }
+
+  await deleteImage(employee.profile_picture ?? undefined);
+
+  return employee;
+};
+
+// SEARCH EMPLOYEES
+export const getEmployeeSearchService = async (
+  department: string | undefined,
+  position: string | undefined,
+  userId: string,
+) => {
+  const validInput = searchQueryValidation.parse({
+    department,
+    position,
+  });
+
+  const filter: Record<string, unknown> = {
+    user: userId,
+  };
+
+  const escapeRegex = (value: string) =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  if (validInput.department) {
+    filter.department = {
+      $regex: escapeRegex(validInput.department),
+      $options: "i",
+    };
+  }
+
+  if (validInput.position) {
+    filter.position = {
+      $regex: escapeRegex(validInput.position),
+      $options: "i",
+    };
+  }
+
+  return await employeeModel.find(filter).sort({ createdAt: -1 });
 };
