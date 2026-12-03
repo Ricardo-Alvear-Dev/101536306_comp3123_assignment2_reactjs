@@ -1,24 +1,54 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { getEmployees, deleteEmployee } from "../api/employee.api";
+import {
+  getEmployees,
+  deleteEmployee,
+  searchEmployees,
+} from "../api/employee.api";
 import EmployeeTable from "../components/EmployeeTable";
+import EmployeeSearch from "../components/EmployeeSearch";
+import Loading from "../components/Loading";
+import ErrorState from "../components/ErrorState";
+import EmptyState from "../components/EmptyState";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { useAuth } from "../hooks/useAuth";
+import { useDebounce } from "../hooks/useDebounce";
 import { getErrorMessage } from "../utils/getErrorMessage";
 
 const Employees = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  const [department, setDepartment] = useState("");
+  const [position, setPosition] = useState("");
+  const [selectedEmployee, setSelectedEmployee] = useState(null);
+
+  const debouncedDepartment = useDebounce(department.trim());
+
+  const debouncedPosition = useDebounce(position.trim());
+
+  const isSearching = Boolean(debouncedDepartment || debouncedPosition);
+
   const {
     data: employees = [],
     isPending,
+    isFetching,
     isError,
     error,
     refetch,
   } = useQuery({
-    queryKey: ["employees", user?.id],
-    queryFn: getEmployees,
+    queryKey: ["employees", user?.id, debouncedDepartment, debouncedPosition],
+
+    queryFn: () =>
+      isSearching
+        ? searchEmployees({
+            department: debouncedDepartment,
+            position: debouncedPosition,
+          })
+        : getEmployees(),
+
     enabled: Boolean(user?.id),
   });
 
@@ -34,6 +64,8 @@ const Employees = () => {
         queryKey: ["employees", user.id],
       });
 
+      setSelectedEmployee(null);
+
       toast.success("Employee deleted successfully");
     },
 
@@ -42,13 +74,14 @@ const Employees = () => {
     },
   });
 
-  const handleDelete = (employee) => {
-    const confirmed = window.confirm(
-      `Delete ${employee.first_name} ${employee.last_name}?`,
-    );
+  const clearFilters = () => {
+    setDepartment("");
+    setPosition("");
+  };
 
-    if (confirmed) {
-      deleteMutation.mutate(employee._id);
+  const confirmDelete = () => {
+    if (selectedEmployee && !deleteMutation.isPending) {
+      deleteMutation.mutate(selectedEmployee._id);
     }
   };
 
@@ -69,38 +102,56 @@ const Employees = () => {
         </Link>
       </div>
 
+      <EmployeeSearch
+        department={department}
+        position={position}
+        onDepartmentChange={setDepartment}
+        onPositionChange={setPosition}
+        onClear={clearFilters}
+        isFetching={isFetching}
+      />
+
       {isPending ? (
-        <p role="status">Loading employees...</p>
+        <Loading message="Loading employees..." />
       ) : isError ? (
-        <div role="alert" className="rounded-xl bg-slate-800 p-6">
-          <p className="text-red-400">{getErrorMessage(error)}</p>
-
-          <button
-            onClick={() => refetch()}
-            className="mt-4 rounded-lg bg-blue-600 px-4 py-2"
-          >
-            Try Again
-          </button>
-        </div>
+        <ErrorState
+          message={getErrorMessage(error)}
+          onRetry={() => refetch()}
+        />
       ) : employees.length === 0 ? (
-        <div className="rounded-xl border border-slate-700 bg-slate-900 p-12 text-center">
-          <h2 className="text-xl font-semibold">No employees found</h2>
-
-          <p className="mt-2 text-slate-400">
-            Add your first employee to get started.
-          </p>
-        </div>
+        <EmptyState
+          message={
+            isSearching
+              ? "Try changing your search filters."
+              : "Add your first employee to get started."
+          }
+          showAddButton={!isSearching}
+        />
       ) : (
         <>
-          <p className="text-slate-400">Total employees: {employees.length}</p>
+          <p className="text-slate-400">
+            {isSearching ? "Matching employees" : "Total employees"}:{" "}
+            {employees.length}
+          </p>
 
           <EmployeeTable
             employees={employees}
-            onDelete={handleDelete}
+            onDelete={setSelectedEmployee}
             isDeleting={deleteMutation.isPending}
           />
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(selectedEmployee)}
+        title="Delete Employee"
+        message={`Are you sure you want to delete ${
+          selectedEmployee?.first_name ?? ""
+        } ${selectedEmployee?.last_name ?? ""}? This action cannot be undone.`}
+        onConfirm={confirmDelete}
+        onCancel={() => setSelectedEmployee(null)}
+        isPending={deleteMutation.isPending}
+      />
     </section>
   );
 };

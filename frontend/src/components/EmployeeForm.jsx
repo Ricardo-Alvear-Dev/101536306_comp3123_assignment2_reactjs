@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { employeeSchema } from "../schemas/employee.schema";
 import { formatInputDate } from "../utils/formatters";
+import { createEmployeeFormData } from "../utils/createEmployeeFormData";
+import ImageUpload from "./ImageUpload";
 
 const EmployeeForm = ({
   employee,
@@ -20,6 +22,8 @@ const EmployeeForm = ({
     date_of_joining: formatInputDate(employee?.date_of_joining),
   });
 
+  const [image, setImage] = useState(null);
+  const [imageError, setImageError] = useState(null);
   const [errors, setErrors] = useState({});
 
   const fields = [
@@ -53,6 +57,8 @@ const EmployeeForm = ({
   const handleSubmit = (event) => {
     event.preventDefault();
 
+    if (imageError || isPending) return;
+
     const result = employeeSchema.safeParse(formData);
 
     if (!result.success) {
@@ -67,7 +73,10 @@ const EmployeeForm = ({
     }
 
     setErrors({});
-    onSubmit(result.data);
+
+    const payload = createEmployeeFormData(result.data, image);
+
+    onSubmit(payload);
   };
 
   return (
@@ -76,6 +85,17 @@ const EmployeeForm = ({
       noValidate
       className="space-y-6 rounded-xl border border-slate-700 bg-slate-900 p-6"
     >
+      <ImageUpload
+        file={image}
+        onChange={setImage}
+        existingImage={employee?.profile_picture}
+        disabled={isPending}
+        error={imageError}
+        onError={setImageError}
+      />
+
+      <div className="border-t border-slate-700" />
+
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {fields.map((field) => (
           <div key={field.name}>
@@ -93,11 +113,19 @@ const EmployeeForm = ({
               min={field.type === "number" ? 0 : undefined}
               step={field.type === "number" ? "0.01" : undefined}
               aria-invalid={Boolean(errors[field.name])}
+              aria-describedby={
+                errors[field.name] ? `${field.name}-error` : undefined
+              }
               className="w-full rounded-lg border border-slate-600 bg-slate-800 px-4 py-3 outline-none focus:border-blue-500"
             />
 
             {errors[field.name] && (
-              <p className="mt-1 text-sm text-red-400">{errors[field.name]}</p>
+              <p
+                id={`${field.name}-error`}
+                className="mt-1 text-sm text-red-400"
+              >
+                {errors[field.name]}
+              </p>
             )}
           </div>
         ))}
@@ -112,7 +140,7 @@ const EmployeeForm = ({
       <div className="flex flex-wrap gap-3">
         <button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || Boolean(imageError)}
           className="rounded-lg bg-blue-600 px-6 py-3 font-medium hover:bg-blue-700 disabled:opacity-50"
         >
           {isPending ? "Saving..." : submitLabel}

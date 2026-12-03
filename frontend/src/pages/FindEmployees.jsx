@@ -5,6 +5,8 @@ import EmployeeAvatar from "../components/EmployeeAvatar";
 import { useAuth } from "../hooks/useAuth";
 import { formatSalary, formatDate } from "../utils/formatters";
 import { getErrorMessage } from "../utils/getErrorMessage";
+import Loading from "../components/Loading";
+import ErrorState from "../components/ErrorState";
 
 const FindEmployees = () => {
   const { id } = useParams();
@@ -21,23 +23,24 @@ const FindEmployees = () => {
     enabled: Boolean(user?.id && id),
   });
 
-  if (isPending) {
-    return <p role="status">Loading employee...</p>;
-  }
+ if (isPending) {
+   return <Loading message="Loading employee..." />;
+ }
 
-  if (isError) {
-    return (
-      <div className="space-y-4">
-        <p role="alert" className="text-red-400">
-          {getErrorMessage(error)}
-        </p>
+ if (isError) {
+   return (
+     <div className="space-y-4">
+       <ErrorState message={getErrorMessage(error)} />
 
-        <Link to="/employees" className="text-blue-400">
-          Back to Employees
-        </Link>
-      </div>
-    );
-  }
+       <Link
+         to="/employees"
+         className="inline-block text-blue-400 hover:underline"
+       >
+         Back to Employees
+       </Link>
+     </div>
+   );
+ }
 
   const details = [
     { label: "Email", value: employee.email },

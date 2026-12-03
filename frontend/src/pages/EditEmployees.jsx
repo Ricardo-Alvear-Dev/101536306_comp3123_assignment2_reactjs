@@ -5,6 +5,8 @@ import { getEmployeeById, updateEmployee } from "../api/employee.api";
 import EmployeeForm from "../components/EmployeeForm";
 import { useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../utils/getErrorMessage";
+import Loading from "../components/Loading";
+import ErrorState from "../components/ErrorState";
 
 const EditEmployees = () => {
   const { id } = useParams();
@@ -45,23 +47,24 @@ const EditEmployees = () => {
     },
   });
 
-  if (isPending) {
-    return <p role="status">Loading employee...</p>;
-  }
+if (isPending) {
+  return <Loading message="Loading employee..." />;
+}
 
-  if (isError) {
-    return (
-      <div className="space-y-4">
-        <p role="alert" className="text-red-400">
-          {getErrorMessage(error)}
-        </p>
+if (isError) {
+  return (
+    <div className="space-y-4">
+      <ErrorState message={getErrorMessage(error)} />
 
-        <Link to="/employees" className="text-blue-400">
-          Back to Employees
-        </Link>
-      </div>
-    );
-  }
+      <Link
+        to="/employees"
+        className="inline-block text-blue-400 hover:underline"
+      >
+        Back to Employees
+      </Link>
+    </div>
+  );
+}
 
   return (
     <section className="space-y-6">
