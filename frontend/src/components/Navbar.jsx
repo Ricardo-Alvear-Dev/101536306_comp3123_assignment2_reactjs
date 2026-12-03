@@ -1,13 +1,19 @@
 import { NavLink, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAuth } from "../hooks/useAuth";
 
 const Navbar = () => {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
     logout();
-    navigate("/login", { replace: true });
+
+    toast.success("Successfully logged out");
+
+    navigate("/login", {
+      replace: true,
+    });
   };
 
   const linkStyle = ({ isActive }) =>
@@ -17,7 +23,11 @@ const Navbar = () => {
 
   return (
     <nav className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-700 bg-slate-900 px-6 py-4">
-      <h1 className="text-xl font-bold text-white">Employee Management</h1>
+      <div>
+        <h1 className="text-xl font-bold text-white">Employee Management</h1>
+
+        <p className="text-sm text-slate-400">{user?.email}</p>
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <NavLink to="/employees" end className={linkStyle}>
