@@ -7,3 +7,4 @@ build/
 api/uploads/
 .DS_Store
 *.log
+api/loggingErrors.txt
