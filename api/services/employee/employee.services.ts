@@ -1,8 +1,8 @@
 import mongoose from "mongoose";
 import { z } from "zod";
-import { saveImage } from "../../utils/saveImage";
-import { deleteImage } from "../../utils/deleteImage";
 import employeeModel from "../../models/employee/employee.model";
+import { deleteImage } from "../../utils/deleteImage";
+import { saveImage } from "../../utils/saveImage";
 
 const employeeInputValidation = z.object({
   first_name: z.string().trim().min(1),
@@ -11,7 +11,8 @@ const employeeInputValidation = z.object({
   position: z.string().trim().min(1),
   salary: z
     .union([z.number(), z.string().trim().min(1)])
-    .pipe(z.coerce.number().finite().nonnegative()),
+    .transform((value) => Number(value))
+    .pipe(z.number().finite().nonnegative()),
   date_of_joining: z.coerce.date(),
   department: z.string().trim().min(1),
 });
