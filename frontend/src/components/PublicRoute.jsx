@@ -1,10 +1,15 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
-const PublicRoute = () => {
+const ProtectedRoute = () => {
   const { isAuthenticated } = useAuth();
+  const location = useLocation();
 
-  return isAuthenticated ? <Navigate to="/employees" replace /> : <Outlet />;
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  return <Outlet />;
 };
 
-export default PublicRoute;
+export default ProtectedRoute;

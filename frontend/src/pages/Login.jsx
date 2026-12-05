@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { useNavigate, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
-import { useNavigate } from "react-router-dom";
 import { loginUser } from "../api/user.api";
 import AuthForm from "../components/AuthForm";
 import { useAuth } from "../hooks/useAuth";
@@ -8,7 +8,14 @@ import { getErrorMessage } from "../utils/getErrorMessage";
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
+
+  const previousLocation = location.state?.from;
+
+  const destination = previousLocation?.pathname?.startsWith("/employees")
+    ? previousLocation.pathname + (previousLocation.search ?? "")
+    : "/employees";
 
   const mutation = useMutation({
     mutationFn: loginUser,
@@ -18,7 +25,7 @@ const Login = () => {
 
       toast.success("Successfully logged in");
 
-      navigate("/employees", {
+      navigate(destination, {
         replace: true,
       });
     },
