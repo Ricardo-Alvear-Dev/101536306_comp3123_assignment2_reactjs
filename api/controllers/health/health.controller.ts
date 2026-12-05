@@ -3,8 +3,9 @@ import { StatusCodes } from "http-status-codes";
 import path from "node:path";
 import { writeData } from "../../logging/logging.function";
 import { healthStatusService } from "../../services/health/health.service";
+import { fileURLToPath } from "node:url";
 
-const currentFilePath = __filename;
+const currentFilePath = fileURLToPath(import.meta.url);
 
 export const healthStatusController = async (req: Request, res: Response) => {
   try {
